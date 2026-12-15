@@ -32,6 +32,3 @@ jobs:
           zip -r GhostAI-unsigned.ipa Payload
       - name: Upload IPA
         uses: actions/upload-artifact@v4
-        with:
-          name: ghostai-ipa-unsigned
-          path: GhostAI-unsigned.ipa
