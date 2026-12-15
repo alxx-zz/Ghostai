@@ -1,4 +1,4 @@
-name: Build GhostAI (APK + IPA)
+name: Build GhostAI (IPA)
 
 on:
   push:
@@ -6,39 +6,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  android:
-    name: APK Android
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Ekstrak proyek bila diunggah sebagai zip
-        run: |
-          if [ -f ghostai-app.zip ]; then
-            unzip -o ghostai-app.zip
-            if [ -d ghostai-app ]; then cp -a ghostai-app/. .; fi
-          fi
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Ambil dependencies
-        run: flutter pub get
-      - name: Analyze & test
-        run: |
-          flutter analyze --no-fatal-infos
-          flutter test
-      - name: Build APK release
-        run: flutter build apk --release
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ghostai-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-
   ios:
     name: IPA iOS (unsigned)
     runs-on: macos-26-intel
