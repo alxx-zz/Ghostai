@@ -9,6 +9,7 @@ jobs:
   ios:
     name: IPA iOS (unsigned)
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
@@ -23,6 +24,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.38.5
           cache: true
       - name: Ambil dependencies
         run: flutter pub get
