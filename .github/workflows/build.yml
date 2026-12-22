@@ -8,7 +8,7 @@ on:
 jobs:
   ios:
     name: IPA iOS (unsigned)
-    runs-on: macos-26-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Ekstrak proyek bila diunggah sebagai zip
