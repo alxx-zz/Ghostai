@@ -25,7 +25,7 @@ jobs:
           for p in pathlib.Path('lib').rglob('*.dart'):
               s = p.read_text()
               orig = s
-              s = re.sub(r"const\s+closeRe\s*=\s*/\^\(close\|tutup\|x\)\$/i;", "final closeRe = RegExp(r'^(close|tutup|x)$', caseSensitive: false);", s)
+              s = re.sub(r"const\s+closeRe\s*=\s*/\^\(close\|tutup\|x\)\$/i;", "final closeRe = RegExp('^(close|tutup|x)' + String.fromCharCode(36), caseSensitive: false);", s)
               s = s.replace('closeRe.test(', 'closeRe.hasMatch(')
               if s != orig:
                   p.write_text(s)
@@ -43,6 +43,8 @@ jobs:
           flutter config --no-analytics
       - name: Ambil dependencies
         run: flutter pub get
+      - name: Cek error Dart cepat
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/main.dart
       - name: Build iOS unsigned langsung xcodebuild
         run: |
           flutter build ios --release --config-only --no-codesign
