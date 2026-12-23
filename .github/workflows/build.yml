@@ -18,21 +18,6 @@ jobs:
             unzip -o ghostai-app.zip
             if [ -d ghostai-app ]; then cp -a ghostai-app/. .; fi
           fi
-      - name: Matikan signing (unsigned buat KSign)
-        run: |
-          PBX=ios/Runner.xcodeproj/project.pbxproj
-          sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' "$PBX"
-          sed -i '' 's/"CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]" = "iPhone Developer";//g' "$PBX"
-          sed -i '' 's/DEVELOPMENT_TEAM = [^;]*;/DEVELOPMENT_TEAM = "";/g' "$PBX"
-          python3 - <<'PY'
-          import re
-          p='ios/Runner.xcodeproj/project.pbxproj'
-          s=open(p).read()
-          if 'CODE_SIGNING_ALLOWED' not in s:
-              s=s.replace('buildSettings = {','buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";')
-          open(p,'w').write(s)
-          PY
-          grep -n "CODE_SIGNING_ALLOWED\|CODE_SIGN_STYLE" "$PBX" | head
       - name: Pasang Flutter (clone ringan)
         run: |
           git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
@@ -44,12 +29,14 @@ jobs:
           flutter config --no-analytics
       - name: Ambil dependencies
         run: flutter pub get
-      - name: Build iOS release tanpa codesign
-        run: flutter build ios --release --no-codesign
+      - name: Build iOS unsigned langsung xcodebuild
+        run: |
+          flutter build ios --release --config-only --no-codesign
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release -sdk iphoneos -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
       - name: Kemas jadi IPA unsigned
         run: |
           mkdir -p Payload
-          cp -r build/ios/iphoneos/Runner.app Payload/
+          cp -r build/ios/Build/Products/Release-iphoneos/Runner.app Payload/
           zip -r GhostAI-unsigned.ipa Payload
       - name: Upload IPA
         uses: actions/upload-artifact@v4
