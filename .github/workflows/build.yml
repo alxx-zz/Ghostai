@@ -9,6 +9,7 @@ jobs:
   ios:
     name: IPA iOS (unsigned)
     runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Ekstrak proyek bila diunggah sebagai zip
@@ -17,10 +18,15 @@ jobs:
             unzip -o ghostai-app.zip
             if [ -d ghostai-app ]; then cp -a ghostai-app/. .; fi
           fi
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: false
+      - name: Pasang Flutter (clone ringan)
+        run: |
+          git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - name: Siapkan Flutter iOS
+        run: |
+          flutter --version
+          flutter precache --ios
+          flutter config --no-analytics
       - name: Ambil dependencies
         run: flutter pub get
       - name: Build iOS release tanpa codesign
