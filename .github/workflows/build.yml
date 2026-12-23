@@ -23,13 +23,14 @@ jobs:
           python3 - <<'PY'
           import pathlib, re
           for p in pathlib.Path('lib').rglob('*.dart'):
-              s = p.read_text()
-              orig = s
-              s = re.sub(r"const\s+closeRe\s*=\s*/\^\(close\|tutup\|x\)\$/i;", "final closeRe = RegExp('^(close|tutup|x)' + String.fromCharCode(36), caseSensitive: false);", s)
-              s = s.replace('closeRe.test(', 'closeRe.hasMatch(')
-              if s != orig:
-                  p.write_text(s)
-                  print('patched', p)
+            s = p.read_text()
+            orig = s
+            s = re.sub(r"const\s+closeRe\s*=\s*/\^(close|tutup|x)\$/i;", "final closeRe = RegExp('^(close|tutup|x)' + String.fromCharCode(36), caseSensitive: false);", s)
+            s = s.replace('closeRe.test(', 'closeRe.hasMatch(')
+            if s != orig:
+              p.write_text(s)
+              print('patched', p)
+          p=pathlib.Path('lib/main.dart'); L=p.read_text().splitlines(True); print('CTX', ''.join(str(i+1)+':'+L[i] for i in range(3729,3765))); cls=[i for i in range(3748) if L[i].startswith('class ')]; st=cls[-1] if cls else 0; en=next((i for i in range(st+1,len(L)) if L[i].startswith('class ')),len(L)); print('CLASS',L[st].strip(),st+1,en); seg=''.join(L[st:en]); seg2=seg.replace('widget.','') if 'StatelessWidget' in L[st] else seg; L[st:en]=[seg2]; p.write_text(''.join(L)); print('widgetfix', seg!=seg2)
           PY
           grep -n "closeRe" lib/main.dart || true
       - name: Pasang Flutter (clone ringan)
