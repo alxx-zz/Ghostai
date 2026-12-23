@@ -18,6 +18,21 @@ jobs:
             unzip -o ghostai-app.zip
             if [ -d ghostai-app ]; then cp -a ghostai-app/. .; fi
           fi
+      - name: Matikan signing (unsigned buat KSign)
+        run: |
+          PBX=ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' "$PBX"
+          sed -i '' 's/"CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]" = "iPhone Developer";//g' "$PBX"
+          sed -i '' 's/DEVELOPMENT_TEAM = [^;]*;/DEVELOPMENT_TEAM = "";/g' "$PBX"
+          python3 - <<'PY'
+          import re
+          p='ios/Runner.xcodeproj/project.pbxproj'
+          s=open(p).read()
+          if 'CODE_SIGNING_ALLOWED' not in s:
+              s=s.replace('buildSettings = {','buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";')
+          open(p,'w').write(s)
+          PY
+          grep -n "CODE_SIGNING_ALLOWED\|CODE_SIGN_STYLE" "$PBX" | head
       - name: Pasang Flutter (clone ringan)
         run: |
           git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
