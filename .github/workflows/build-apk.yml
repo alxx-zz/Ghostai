@@ -1,0 +1,66 @@
+name: Build NexaAI (APK)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract NexaAI project
+        id: src
+        run: |
+          mkdir -p nexaai-src
+          unzip -o nexaai-app.zip -d nexaai-src
+          find nexaai-src -maxdepth 3 -type f | head -100
+          PUBSPEC=$(find nexaai-src -name pubspec.yaml -print -quit)
+          if [ -n "$PUBSPEC" ]; then
+            echo "type=flutter" >> "$GITHUB_OUTPUT"
+            echo "dir=$(dirname "$PUBSPEC")" >> "$GITHUB_OUTPUT"
+          else
+            GRADLEW=$(find nexaai-src -name gradlew -print -quit)
+            if [ -z "$GRADLEW" ]; then
+              echo "::error::pubspec.yaml / gradlew tidak ditemukan di nexaai-app.zip"
+              exit 1
+            fi
+            echo "type=gradle" >> "$GITHUB_OUTPUT"
+            echo "dir=$(dirname "$GRADLEW")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        if: steps.src.outputs.type == 'flutter'
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build APK
+        run: |
+          cd "${{ steps.src.outputs.dir }}"
+          if [ "${{ steps.src.outputs.type }}" = "flutter" ]; then
+            flutter pub get
+            flutter build apk --release
+          else
+            chmod +x gradlew
+            ./gradlew assembleRelease || ./gradlew assembleDebug
+          fi
+
+      - name: Collect APK
+        run: |
+          mkdir -p apk-out
+          find nexaai-src -name '*.apk' -exec cp -v {} apk-out/ \;
+          ls -lh apk-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexaai-apk
+          path: apk-out/*.apk
+          if-no-files-found: error
