@@ -89,7 +89,9 @@ workflows:
           set -e
           flutter build ios --release --config-only --no-codesign
           python3 patch_podspecs.py
-          (cd ios && pod install)
+          # --repo-update: specs repo Codemagic bisa basi (error Index 5:
+          # swift-collections ~> 1.3.0 tidak ketemu), segarkan dulu.
+          (cd ios && pod install --repo-update)
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
             -configuration Release -sdk iphoneos \
             -derivedDataPath build/ios-derived \
