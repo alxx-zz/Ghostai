@@ -69,6 +69,18 @@ workflows:
                       if not anchor:
                           sys.exit(f'ERROR: tidak ada jangkar sisip di {path}')
                       text = text[:anchor.end()] + '\n' + line + text[anchor.end():]
+              # Index 5/6: swift-collections ~> 1.3.0 tidak ketemu di specs
+              # Codemagic walau --repo-update. Turunkan ke ~> 1.0 agar versi
+              # 1.x yang tersedia di specs lama pun bisa dipakai resolver.
+              if 'flutter_inappwebview_forge' in path:
+                  text, n = re.subn(
+                      r"(dependency\s+['\"]swift-collections['\"]\s*,\s*)['\"][^'\"]*['\"]",
+                      r"\g<1>'~> 1.0'", text)
+                  if n == 0:
+                      text = re.sub(r"(dependency\s+['\"]swift-collections['\"])(?!\s*,)",
+                                    r"\g<1>, '~> 1.0'", text)
+                  if re.search(r"swift-collections['\"]\s*,\s*['\"]~>\s*1\.3", text):
+                      sys.exit(f'ERROR: swift-collections masih ~> 1.3 di {path}')
               os.chmod(path, 0o644)
               open(path, 'w').write(text)
               check = open(path).read()
@@ -80,18 +92,32 @@ workflows:
                       sys.exit(f'ERROR: tambalan {attr} tidak terbaca di {path}')
               print(f'TERTAMBAL {path}')
               for line in check.splitlines():
-                  if re.match(rf'\s*{var}\.(homepage|license|source)\s*=', line):
+                  if re.match(rf'\s*{var}\.(homepage|license|source)\s*=', line) or \
+                          'swift-collections' in line:
                       print('  ' + line.strip())
+          # Pastikan Podfile memakai CDN specs resmi, bukan specs lokal basi.
+          podfile = open('ios/Podfile').read()
+          if 'cdn.cocoapods.org' not in podfile:
+              open('ios/Podfile', 'w').write(
+                  "source 'https://cdn.cocoapods.org/'\n" + podfile)
+              print('Podfile: source CDN ditambahkan')
           PY
           python3 patch_podspecs.py
+      - name: Pod repo update
+        script: |
+          set -e
+          # Langkah tersendiri sebelum build (Index 5/6): segarkan specs
+          # CocoaPods agar swift-collections 1.x ketemu resolver.
+          pod repo update
       - name: Build iOS release tanpa codesign
         script: |
           set -e
-          flutter build ios --release --config-only --no-codesign
+          # Tanpa flutter build --config-only: itu bisa memicu pod install
+          # sendiri sebelum tambalan. Generated.xcconfig dari flutter pub get
+          # cukup, pod install manual di bawah yang jalan.
+          test -f ios/Flutter/Generated.xcconfig
           python3 patch_podspecs.py
-          # --repo-update: specs repo Codemagic bisa basi (error Index 5:
-          # swift-collections ~> 1.3.0 tidak ketemu), segarkan dulu.
-          (cd ios && pod install --repo-update)
+          (cd ios && pod install)
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
             -configuration Release -sdk iphoneos \
             -derivedDataPath build/ios-derived \
