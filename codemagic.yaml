@@ -13,9 +13,7 @@ workflows:
       flutter: stable
       xcode: latest
       cocoapods: default
-    cache:
-      cache_paths:
-        - ~/.pub-cache
+    # Tanpa cache pub: cache lama membawa podspec belum tertambal (error homepage).
     scripts:
       - name: Ekstrak proyek dari zip
         script: |
@@ -33,10 +31,64 @@ workflows:
           set -e
           flutter config --no-enable-swift-package-manager
           flutter pub get
+      - name: Tambal podspec homepage/license/source
+        script: |
+          set -e
+          cat > patch_podspecs.py <<'PY'
+          import glob, os, re, sys
+          paths = glob.glob('ios/.symlinks/plugins/**/*.podspec', recursive=True)
+          paths += glob.glob(os.path.expanduser(
+              '~/.pub-cache/hosted/**/flutter_inappwebview_forge_ios*/**/*.podspec'),
+              recursive=True)
+          files = sorted({os.path.realpath(p) for p in paths})
+          if not any('flutter_inappwebview_forge_ios' in f for f in files):
+              sys.exit('ERROR: podspec flutter_inappwebview_forge_ios tidak ditemukan')
+          for path in files:
+              text = open(path).read()
+              m = re.search(r'Pod::Spec\.new do \|(\w+)\|', text)
+              var = m.group(1) if m else 's'
+              name_m = re.search(rf"^\s*{var}\.name\s*=\s*['\"]([^'\"]+)['\"]", text, re.M)
+              name = name_m.group(1) if name_m else os.path.basename(path)[:-8]
+              values = {
+                  'homepage': f"'https://pub.dev/packages/{name}'",
+                  'license': "{ :type => 'MIT' }",
+                  'source': "{ :path => '.' }",
+              }
+              for attr, value in values.items():
+                  pat = re.compile(rf"^([ \t]*){var}\.{attr}\s*=.*$", re.M)
+                  hit = pat.search(text)
+                  empty = hit and re.search(r"=\s*(''|\"\"|\{\s*\}|nil)\s*$", hit.group(0))
+                  if hit and not empty:
+                      continue
+                  line = f"  {var}.{attr} = {value}"
+                  if hit:
+                      text = pat.sub(line, text, count=1)
+                  else:
+                      anchor = re.search(rf"^[ \t]*{var}\.name\s*=.*$", text, re.M) or \
+                          re.search(r'Pod::Spec\.new do \|\w+\|.*$', text, re.M)
+                      if not anchor:
+                          sys.exit(f'ERROR: tidak ada jangkar sisip di {path}')
+                      text = text[:anchor.end()] + '\n' + line + text[anchor.end():]
+              os.chmod(path, 0o644)
+              open(path, 'w').write(text)
+              check = open(path).read()
+              for attr in values:
+                  ok = re.search(rf"^\s*{var}\.{attr}\s*=\s*\S.*$", check, re.M) and \
+                      not re.search(rf"^\s*{var}\.{attr}\s*=\s*(''|\"\"|\{{\s*\}}|nil)\s*$",
+                                    check, re.M)
+                  if not ok:
+                      sys.exit(f'ERROR: tambalan {attr} tidak terbaca di {path}')
+              print(f'TERTAMBAL {path}')
+              for line in check.splitlines():
+                  if re.match(rf'\s*{var}\.(homepage|license|source)\s*=', line):
+                      print('  ' + line.strip())
+          PY
+          python3 patch_podspecs.py
       - name: Build iOS release tanpa codesign
         script: |
           set -e
           flutter build ios --release --config-only --no-codesign
+          python3 patch_podspecs.py
           (cd ios && pod install)
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
             -configuration Release -sdk iphoneos \
