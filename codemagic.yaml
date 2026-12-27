@@ -1,6 +1,9 @@
 # NexaAI IPA unsigned — Codemagic gratis (akun personal, tanpa billing/team/kartu)
 # Repo alxx-zz/Ghostai isinya zip nexaai-app.zip di root + file ini di root.
 # Hasil: NexaAI-unsigned.ipa (bundle com.ghostai.app, menimpa GhostAI lama, sign via KSign)
+# Signing dipaksa mati total: Manual, team kosong, CODE_SIGNING_ALLOWED=NO
+# di proyek, semua target Pods, dan perintah xcodebuild. SPM dimatikan agar
+# tidak ada target package hasil generate yang minta Development Team.
 workflows:
   nexaai-ipa-unsigned:
     name: NexaAI IPA unsigned (KSign)
@@ -23,16 +26,33 @@ workflows:
           test -f pubspec.yaml
           grep -E '^version:' pubspec.yaml
           grep -m1 'PRODUCT_BUNDLE_IDENTIFIER = com.ghostai.app;' ios/Runner.xcodeproj/project.pbxproj
+          grep -c 'CODE_SIGNING_ALLOWED = NO;' ios/Runner.xcodeproj/project.pbxproj
+          ! grep -E 'DEVELOPMENT_TEAM = [^";]' ios/Runner.xcodeproj/project.pbxproj
       - name: Ambil dependencies
-        script: flutter pub get
+        script: |
+          set -e
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
       - name: Build iOS release tanpa codesign
-        script: flutter build ios --release --no-codesign
+        script: |
+          set -e
+          flutter build ios --release --config-only --no-codesign
+          (cd ios && pod install)
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build/ios-derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="" \
+            build
       - name: Kemas jadi IPA unsigned
         script: |
           set -e
+          APP=build/ios-derived/Build/Products/Release-iphoneos/Runner.app
+          test -d "$APP"
           rm -rf Payload NexaAI-unsigned.ipa
           mkdir -p Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
+          cp -R "$APP" Payload/
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Runner.app/Info.plist
           zip -r NexaAI-unsigned.ipa Payload
           ls -lh NexaAI-unsigned.ipa
